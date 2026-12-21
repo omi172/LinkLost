@@ -1,0 +1,7 @@
+[build]
+  publish = "src/main/resources/static"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://linklost-backend.onrender.com/api/:splat"
+  status = 200

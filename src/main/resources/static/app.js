@@ -21,12 +21,30 @@ const dateText = value => {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 };
 async function api(path, data) {
-  const response = await fetch('/api' + path, data === undefined ? {} : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.detail || 'Something went wrong. Please try again.');
-  return result;
+  const read = data === undefined;
+  const attempts = read && ['/me', '/reports', '/saved', '/conversations'].includes(path) ? 4 : 1;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const response = await fetch('/api' + path, read ? {} : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+      });
+      if ([502, 503, 504].includes(response.status)) {
+        const error = new Error('The service is starting. Please try again shortly.');
+        error.temporary = true;
+        throw error;
+      }
+      const result = await response.json().catch(() => {
+        const error = new Error('The service is temporarily unavailable.');
+        error.temporary = true;
+        throw error;
+      });
+      if (!response.ok) throw new Error(result.detail || 'Something went wrong. Please try again.');
+      return result;
+    } catch (error) {
+      if (attempt + 1 >= attempts || !(error instanceof TypeError || error.temporary)) throw error;
+      await new Promise(resolve => setTimeout(resolve, [2000, 5000, 10000][attempt]));
+    }
+  }
 }
 function toast(message) {
   $('#toast').textContent = message;
@@ -112,13 +130,19 @@ function navigate(view) {
   return load();
 }
 async function load() {
+  if (!state.reports.length) {
+    $('#content').innerHTML = '<div class="empty" role="status">Loading reports… The free server may take a minute to start.</div>';
+  }
   try {
     const [reports, saved, threads] = await Promise.all([
       api('/reports'), api('/saved'), state.user ? api('/conversations') : Promise.resolve([])
     ]);
     state.reports = reports; state.saved = saved; state.threads = threads;
     render();
-  } catch (error) { toast(error.message); $('#content').innerHTML = '<div class="empty">Unable to load reports. <button class="secondary" id="retry">Retry</button></div>'; $('#retry').onclick = load; }
+  } catch (error) {
+    $('#content').innerHTML = '<div class="empty" role="status">Reports are temporarily unavailable. The server may still be starting. <button class="secondary" id="retry">Retry</button></div>';
+    $('#retry').onclick = load;
+  }
 }
 function render() {
   const content = $('#content');

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6f1">
+  <title>LostLink — Community Lost &amp; Found</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/footer.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="header-inner">
+      <a class="brand" href="#discover" aria-label="LostLink home"><span class="brand-icon" id="brandIcon"></span><span>LostLink<span class="brand-dot">.</span></span></a>
+      <nav aria-label="Main navigation" id="nav">
+        <button data-view="discover" class="active">Discover</button>
+        <button data-view="items">My Items</button>
+        <button data-view="reports">My Reports</button>
+        <button data-view="messages">Messages</button>
+      </nav>
+      <div class="header-actions"><button class="sign-in" id="account">Sign in</button><button class="primary" id="reportButton"><span id="plusIcon"></span> Report item</button></div>
+    </div>
+  </header>
+  <main class="page">
+    <section class="hero" id="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="pulse"></span> COMMUNITY LOST &amp; FOUND</div>
+        <h1>Lost something?<br><em>Find your way back.</em></h1>
+        <p>A shared space to reunite people with their belongings. Browse local reports or help someone find what they lost.</p>
+        <div class="hero-actions"><button class="hero-cta" id="heroReport">Report an item <span id="arrowIcon"></span></button><button class="hero-browse" id="browse">Browse reports</button></div>
+      </div>
+      <img class="hero-art" src="/art/hero.svg" alt="Illustration of a tote bag and a location pin">
+    </section>
+    <section id="content" class="content" aria-live="polite"></section>
+  </main>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-main">
+        <div class="footer-intro">
+          <a class="brand footer-brand" href="#discover">
+            <span class="brand-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
+            <span>LostLink<span class="brand-dot">.</span></span>
+          </a>
+          <p>Helping neighbors reconnect with their belongings.</p>
+        </div>
+        <div class="footer-column">
+          <h2>Explore</h2>
+          <button type="button" data-footer-view="discover">Community reports</button>
+          <button type="button" data-footer-view="items">My Items</button>
+          <button type="button" data-footer-view="reports">My Reports</button>
+          <button type="button" data-footer-view="messages">Messages</button>
+        </div>
+        <div class="footer-column">
+          <h2>Community</h2>
+          <a href="/about.html">About LostLink</a>
+          <a href="/about.html#guidelines">Community guidelines</a>
+          <button type="button" id="footerReport">Report an item</button>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span id="footerYear"></span> LostLink</span>
+        <span>Community Lost &amp; Found</span>
+      </div>
+    </div>
+  </footer>
+  <dialog id="modal"><div id="modalBody"></div></dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
+

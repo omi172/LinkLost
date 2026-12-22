@@ -5,7 +5,57 @@ let imageExtractor;
 let notificationKind = '';
 let notificationUnread = false;
 let notificationCursors = [null];
-const notificationLabels = { MATCH: 'Matches', MESSAGE: 'Messages', CLAIM: 'Claims', RESOLUTION: 'Resolutions', GENERAL: 'General' };
+const notificationLabels = { MATCH: 'Matches', MESSAGE: 'Messages', CLAIM: 'Claims', RESOLUTION: 'Resolutions', NEARBY: 'Nearby', GENERAL: 'General' };
+
+async function renderNearbySettings() {
+  const panel = document.createElement('article');
+  panel.className = 'feature-row';
+  panel.innerHTML = '<h3>Nearby alerts</h3><p class="sub">Get alerts for new reports with map coordinates near your chosen area.</p>';
+  $('#notificationSettings').after(panel);
+  try {
+    const result = await api('/nearby-alerts');
+    const s = result.settings || {};
+    panel.innerHTML += `<form id="nearbyForm">
+      <label>Latitude<input name="latitude" type="number" min="-90" max="90" step="any" required></label>
+      <label>Longitude<input name="longitude" type="number" min="-180" max="180" step="any" required></label>
+      <button type="button" class="secondary" id="nearbyLocate">Use my location</button>
+      <label>Radius (km)<input name="radius" type="number" min="1" max="50" step="any" required></label>
+      <label>Category<select name="category">${['All','Accessories','Electronics','Bags','Documents','Clothing','Other'].map(x => '<option>' + x + '</option>').join('')}</select></label>
+      <label>Report type<select name="kind"><option value="ALL">All</option><option value="LOST">Lost</option><option value="FOUND">Found</option></select></label>
+      <button type="submit">Save nearby alerts</button>
+      <button type="button" class="secondary" id="nearbyOff">Turn off</button>
+      <p class="sub" id="nearbyStatus"></p></form>`;
+    const form = panel.querySelector('form');
+    form.elements.latitude.value = s.latitude ?? '';
+    form.elements.longitude.value = s.longitude ?? '';
+    form.elements.radius.value = s.radius ?? 5;
+    form.elements.category.value = s.category || 'All';
+    form.elements.kind.value = s.kind || 'ALL';
+    const status = panel.querySelector('#nearbyStatus');
+    const update = enabled => { status.textContent = enabled ? 'Nearby alerts enabled.' : 'Nearby alerts off.'; };
+    update(result.enabled);
+    panel.querySelector('#nearbyLocate').onclick = () => {
+      if (!navigator.geolocation) { toast('Location is unavailable'); return; }
+      navigator.geolocation.getCurrentPosition(p => {
+        form.elements.latitude.value = p.coords.latitude.toFixed(4);
+        form.elements.longitude.value = p.coords.longitude.toFixed(4);
+        toast('Location filled in. Save to enable alerts.');
+      }, () => toast('Could not get location. Enter coordinates manually.'));
+    };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      try {
+        await api('/nearby-alerts', Object.fromEntries(new FormData(form)));
+        update(true);
+        toast('Nearby alerts saved');
+      } catch (error) { toast(error.message); }
+    };
+    panel.querySelector('#nearbyOff').onclick = async () => {
+      try { await api('/nearby-alerts', { enabled: false }); update(false); toast('Nearby alerts turned off'); }
+      catch (error) { toast(error.message); }
+    };
+  } catch (error) { panel.append(document.createTextNode('Could not load nearby settings.')); }
+}
 
 function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -281,6 +331,7 @@ async function renderFeatureView(view) {
             '<label class="check-label"><input type="checkbox" data-email-type="' + key + '" ' +
             (preferences.types[key] ? 'checked' : '') + '> ' + label + '</label>').join('') + '</div></article>' : '');
       if ($('#notificationSettings')) {
+        renderNearbySettings();
         const settings = $('#notificationSettings');
         let saved = preferences;
         settings.onchange = async () => {

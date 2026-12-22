@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class CommunityController {
   private final JdbcTemplate db;
   private final CommunityFeatures features;
+  private final NearbyAlerts nearby;
   private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder();
   private static final List<String> CATEGORIES = List.of("Accessories", "Electronics", "Bags", "Documents", "Clothing", "Other");
   private static final String REPORTS = """
@@ -28,9 +30,10 @@ public class CommunityController {
     FROM reports r JOIN members m ON m.id = r.owner_id
     """;
 
-  public CommunityController(JdbcTemplate db, CommunityFeatures features) {
+  public CommunityController(JdbcTemplate db, CommunityFeatures features, NearbyAlerts nearby) {
     this.db = db;
     this.features = features;
+    this.nearby = nearby;
   }
 
   private ResponseStatusException error(HttpStatus status, String message) {
@@ -148,8 +151,17 @@ public class CommunityController {
     Double latitude = CommunityFeatures.coordinate(body.get("latitude"), 90);
     Double longitude = CommunityFeatures.coordinate(body.get("longitude"), 180);
     if ((latitude == null) != (longitude == null)) throw error(HttpStatus.BAD_REQUEST, "Choose both map coordinates");
-    db.update("INSERT INTO reports(owner_id,title,kind,category,location_text,item_date,description,image_path,latitude,longitude) VALUES(?,?,?,?,?,?,?,?,?,?)",
-      owner, title, kind, category, location, date, description, image, latitude, longitude);
+    var keys = new GeneratedKeyHolder();
+    db.update(connection -> {
+      var statement = connection.prepareStatement(
+        "INSERT INTO reports(owner_id,title,kind,category,location_text,item_date,description,image_path,latitude,longitude) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        new String[] { "id" });
+      Object[] values = { owner, title, kind, category, location, date, description, image, latitude, longitude };
+      for (int i = 0; i < values.length; i++) statement.setObject(i + 1, values[i]);
+      return statement;
+    }, keys);
+    if (keys.getKey() != null)
+      nearby.notifyReport(keys.getKey().longValue(), owner, title, kind, category, latitude, longitude);
     return Map.of("ok", true);
   }
 

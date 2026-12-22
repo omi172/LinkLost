@@ -79,4 +79,12 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
  email_enabled BOOLEAN NOT NULL,
  PRIMARY KEY(member_id, kind)
 );
+CREATE TABLE IF NOT EXISTS nearby_alerts (
+ member_id BIGINT PRIMARY KEY REFERENCES members(id),
+ latitude DOUBLE PRECISION NOT NULL,
+ longitude DOUBLE PRECISION NOT NULL,
+ radius_km DOUBLE PRECISION NOT NULL,
+ category VARCHAR(40) NOT NULL,
+ kind VARCHAR(10) NOT NULL
+);
 

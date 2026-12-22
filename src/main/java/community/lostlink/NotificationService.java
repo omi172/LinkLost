@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class NotificationService {
-  public enum Kind { MATCH, MESSAGE, CLAIM, RESOLUTION, GENERAL }
+  public enum Kind { MATCH, MESSAGE, CLAIM, RESOLUTION, NEARBY, GENERAL }
   public record Created(long member, long report) {}
   private static final int MAX_ATTEMPTS = 5;
   private final JdbcTemplate db;
@@ -32,6 +32,7 @@ public class NotificationService {
   }
 
   private Kind kindFromKey(String key) {
+    if (key.startsWith("nearby:")) return Kind.NEARBY;
     if (key.startsWith("match:")) return Kind.MATCH;
     if (key.startsWith("message:")) return Kind.MESSAGE;
     if (key.startsWith("claim:") || key.startsWith("decision:")) return Kind.CLAIM;

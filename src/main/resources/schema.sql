@@ -62,4 +62,21 @@ CREATE TABLE IF NOT EXISTS report_flags (
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
  UNIQUE(report_id, member_id)
 );
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind VARCHAR(20) DEFAULT 'GENERAL' NOT NULL;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS email_state VARCHAR(20) DEFAULT 'SKIPPED' NOT NULL;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS email_attempts INTEGER DEFAULT 0 NOT NULL;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMP;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMP;
+UPDATE notifications SET kind = CASE
+ WHEN event_key LIKE 'match:%' THEN 'MATCH'
+ WHEN event_key LIKE 'message:%' THEN 'MESSAGE'
+ WHEN event_key LIKE 'claim:%' OR event_key LIKE 'decision:%' THEN 'CLAIM'
+ ELSE 'GENERAL' END WHERE kind = 'GENERAL';
+UPDATE notifications SET email_state = 'SENT' WHERE email_sent = TRUE AND email_state = 'SKIPPED';
+CREATE TABLE IF NOT EXISTS notification_preferences (
+ member_id BIGINT NOT NULL REFERENCES members(id),
+ kind VARCHAR(20) NOT NULL,
+ email_enabled BOOLEAN NOT NULL,
+ PRIMARY KEY(member_id, kind)
+);
 

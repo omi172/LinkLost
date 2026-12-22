@@ -2,6 +2,10 @@ let eventStream;
 let eventMember;
 let browseMap;
 let imageExtractor;
+let notificationKind = '';
+let notificationUnread = false;
+let notificationCursors = [null];
+const notificationLabels = { MATCH: 'Matches', MESSAGE: 'Messages', CLAIM: 'Claims', RESOLUTION: 'Resolutions', GENERAL: 'General' };
 
 function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -189,16 +193,32 @@ function syncEvents() {
   if (typeof EventSource === 'undefined') return;
   eventStream = new EventSource('/api/events');
   eventStream.addEventListener('chat', event => { if (activeChatRefresh) activeChatRefresh(event.data); });
-  eventStream.addEventListener('notification', () => { updateAlertCount(); toast('New LostLink notification'); });
+  eventStream.addEventListener('notification', () => {
+    updateAlertCount(); toast('New LostLink notification');
+    if (state.view === 'notifications') renderFeatureView('notifications');
+  });
 }
 async function updateAlertCount() {
   if (!state.user) return;
   try {
-    const rows = await api('/notifications');
-    const count = rows.filter(r => !r.read).length;
+    const summary = await api('/notifications/summary');
+    const count = summary.unread;
     $('#alertCount').textContent = count;
     $('#alertCount').hidden = !count;
   } catch (_) {}
+}
+setInterval(updateAlertCount, 60000);
+
+function notificationPath() {
+  const params = new URLSearchParams({ limit: '30', unread: String(notificationUnread) });
+  if (notificationKind) params.set('kind', notificationKind);
+  const cursor = notificationCursors[notificationCursors.length - 1];
+  if (cursor !== null) params.set('before', cursor);
+  return '/notifications?' + params.toString();
+}
+function emailStateLabel(value) {
+  return ({ SKIPPED: 'In-app only', PENDING: 'Email queued', SENDING: 'Email sending',
+    RETRY: 'Email retry scheduled', SENT: 'Email sent', FAILED: 'Email failed' })[value] || 'In-app only';
 }
 async function renderFeatureView(view) {
   if (view === 'map') { renderMapView(); return; }
@@ -216,13 +236,31 @@ async function renderFeatureView(view) {
           '<button class="secondary" data-decision="DECLINED" data-claim="' + r.id + '">Decline</button></div>' : '') + '</article>').join('') :
           '<div class="empty">No claims yet.</div>');
     } else if (view === 'notifications') {
-      const rows = await api('/notifications');
+      const rows = await api(notificationPath());
       if (state.view !== view) return;
       content.innerHTML = '<div class="section-head"><h2>Notifications</h2><button class="secondary" id="markRead">Mark all read</button></div>' +
+        '<div class="feature-actions"><label>Type <select id="notificationKind"><option value="">All types</option>' +
+        Object.entries(notificationLabels).map(([key, label]) => '<option value="' + key + '" ' +
+          (notificationKind === key ? 'selected' : '') + '>' + label + '</option>').join('') + '</select></label>' +
+        '<label class="check-label"><input type="checkbox" id="unreadOnly" ' + (notificationUnread ? 'checked' : '') + '> Unread only</label></div>' +
         (rows.length ? rows.map(r => '<article class="feature-row"><strong>' + (r.read ? '' : '● ') +
-          escapeHtml(r.message) + '</strong><p class="sub">' + escapeHtml(r.createdAt) + '</p>' +
-          '<button class="link-button" data-detail="' + r.reportId + '">View report</button></article>').join('') :
-          '<div class="empty">No notifications yet.</div>');
+          escapeHtml(r.message) + '</strong><p class="sub">' + escapeHtml(notificationLabels[r.kind] || 'General') + ' · ' +
+          escapeHtml(r.createdAt) + ' · ' + escapeHtml(emailStateLabel(r.emailState)) + '</p><div class="feature-actions">' +
+          '<button class="link-button" data-detail="' + r.reportId + '" data-notification-open="' + r.id + '">View report</button>' +
+          (r.read ? '' : '<button class="secondary" data-notification-read="' + r.id + '">Mark read</button>') +
+          (r.emailState === 'FAILED' ? '<button class="secondary" data-email-retry="' + r.id + '">Retry email</button>' : '') +
+          '</div></article>').join('') : '<div class="empty">No notifications here.</div>') +
+        '<div class="feature-actions"><button class="secondary" id="previousAlerts" ' +
+        (notificationCursors.length === 1 ? 'disabled' : '') + '>Previous</button>' +
+        '<button class="secondary" id="nextAlerts" ' + (rows.length < 30 ? 'disabled' : '') + '>Next</button></div>';
+      $('#notificationKind').onchange = event => {
+        notificationKind = event.target.value; notificationCursors = [null]; renderFeatureView(view);
+      };
+      $('#unreadOnly').onchange = event => {
+        notificationUnread = event.target.checked; notificationCursors = [null]; renderFeatureView(view);
+      };
+      $('#previousAlerts').onclick = () => { notificationCursors.pop(); renderFeatureView(view); };
+      $('#nextAlerts').onclick = () => { notificationCursors.push(rows[rows.length - 1].id); renderFeatureView(view); };
       $('#markRead').onclick = async () => {
         try { await api('/notifications/read', {}); updateAlertCount(); renderFeatureView(view); }
         catch (error) { toast(error.message); }
@@ -235,13 +273,31 @@ async function renderFeatureView(view) {
         '<div class="stats-grid">' + [['Total reports', stats.total], ['Active lost', stats.lost],
           ['Active found', stats.found], ['Resolved', stats.resolved]].map(([label, value]) =>
           '<div class="stat"><strong>' + Number(value) + '</strong><span>' + label + '</span></div>').join('') + '</div>' +
-        (preferences ? '<article class="feature-row"><h3>Email notifications</h3><label class="check-label">' +
+        (preferences ? '<article class="feature-row" id="notificationSettings"><h3>Notification preferences</h3><label class="check-label">' +
           '<input type="checkbox" id="emailPreference" ' + (preferences.emailNotifications ? 'checked' : '') +
-          '> Email me about matches, claims and messages when mail is configured</label></article>' : '');
-      if ($('#emailPreference')) $('#emailPreference').onchange = async event => {
-        try { await api('/preferences', { emailNotifications: event.target.checked }); toast('Preference saved'); }
-        catch (error) { event.target.checked = !event.target.checked; toast(error.message); }
-      };
+          '> Enable email notifications</label><p class="sub">' +
+          (preferences.mailConfigured ? 'Email delivery is configured.' : 'Email delivery is not configured on this server.') +
+          '</p><div class="notification-types">' + Object.entries(notificationLabels).map(([key, label]) =>
+            '<label class="check-label"><input type="checkbox" data-email-type="' + key + '" ' +
+            (preferences.types[key] ? 'checked' : '') + '> ' + label + '</label>').join('') + '</div></article>' : '');
+      if ($('#notificationSettings')) {
+        const settings = $('#notificationSettings');
+        let saved = preferences;
+        settings.onchange = async () => {
+          const types = {};
+          settings.querySelectorAll('[data-email-type]').forEach(input => { types[input.dataset.emailType] = input.checked; });
+          const controls = settings.querySelectorAll('input');
+          controls.forEach(input => { input.disabled = true; });
+          try {
+            saved = await api('/preferences', { emailNotifications: $('#emailPreference').checked, types });
+            toast('Notification preferences saved');
+          } catch (error) {
+            $('#emailPreference').checked = saved.emailNotifications;
+            settings.querySelectorAll('[data-email-type]').forEach(input => { input.checked = saved.types[input.dataset.emailType]; });
+            toast(error.message);
+          } finally { controls.forEach(input => { input.disabled = false; }); }
+        };
+      }
     }
   } catch (error) {
     if (state.view === view) content.innerHTML = '<div class="empty">Could not load this view. <button class="secondary" id="featureRetry">Retry</button></div>';
@@ -249,6 +305,23 @@ async function renderFeatureView(view) {
   }
 }
 document.addEventListener('click', async event => {
+  const opened = event.target.closest('[data-notification-open]');
+  if (opened) {
+    try { await api('/notifications/' + opened.dataset.notificationOpen + '/read', {}); updateAlertCount(); }
+    catch (error) { toast(error.message); }
+    return;
+  }
+  const read = event.target.closest('[data-notification-read]');
+  const retry = event.target.closest('[data-email-retry]');
+  if (read || retry) {
+    const button = read || retry;
+    button.disabled = true;
+    try {
+      await api('/notifications/' + (read ? read.dataset.notificationRead + '/read' : retry.dataset.emailRetry + '/retry-email'), {});
+      updateAlertCount(); renderFeatureView('notifications');
+    } catch (error) { toast(error.message); button.disabled = false; }
+    return;
+  }
   const button = event.target.closest('[data-decision]');
   if (!button) return;
   button.disabled = true;

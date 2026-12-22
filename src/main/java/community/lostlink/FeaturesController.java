@@ -16,10 +16,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class FeaturesController {
   private final JdbcTemplate db;
   private final CommunityFeatures features;
+  private final NotificationService notifications;
 
-  public FeaturesController(JdbcTemplate db, CommunityFeatures features) {
+  public FeaturesController(JdbcTemplate db, CommunityFeatures features, NotificationService notifications) {
     this.db = db;
     this.features = features;
+    this.notifications = notifications;
   }
 
   private long member(HttpSession session) {
@@ -57,32 +59,53 @@ public class FeaturesController {
   }
 
   @GetMapping("/notifications")
-  public Object notifications(HttpSession session) {
-    return db.queryForList("""
-      SELECT id AS "id", message AS "message", report_id AS "reportId", is_read AS "read",
-      created_at AS "createdAt" FROM notifications WHERE member_id = ? ORDER BY id DESC LIMIT 100
-      """, member(session));
+  public Object notifications(@RequestParam(defaultValue = "false") boolean unread,
+      @RequestParam(required = false) String kind, @RequestParam(required = false) Long before,
+      @RequestParam(defaultValue = "30") int limit, HttpSession session) {
+    return notifications.list(member(session), unread, kind, before, limit);
+  }
+
+  @GetMapping("/notifications/summary")
+  public Object notificationSummary(HttpSession session) {
+    return notifications.summary(member(session));
   }
 
   @PostMapping("/notifications/read")
   public Object readNotifications(HttpSession session) {
-    db.update("UPDATE notifications SET is_read = TRUE WHERE member_id = ?", member(session));
+    notifications.markRead(member(session), null);
+    return Map.of("ok", true);
+  }
+
+  @PostMapping("/notifications/{id}/read")
+  public Object readNotification(@PathVariable long id, HttpSession session) {
+    notifications.markRead(member(session), id);
+    return Map.of("ok", true);
+  }
+
+  @PostMapping("/notifications/{id}/retry-email")
+  public Object retryEmail(@PathVariable long id, HttpSession session) {
+    notifications.retryEmail(member(session), id);
     return Map.of("ok", true);
   }
 
   @GetMapping("/preferences")
   public Object preferences(HttpSession session) {
-    return Map.of("emailNotifications", db.queryForObject(
-      "SELECT email_notifications FROM members WHERE id = ?", Boolean.class, member(session)));
+    return notifications.preferences(member(session));
   }
 
   @PostMapping("/preferences")
   public Object preferences(@RequestBody Map<String, Object> body, HttpSession session) {
-    boolean enabled = Boolean.TRUE.equals(body.get("emailNotifications"));
     long user = member(session);
-    if (enabled) db.update("UPDATE notifications SET email_sent = TRUE WHERE member_id = ?", user);
-    db.update("UPDATE members SET email_notifications = ? WHERE id = ?", enabled, user);
-    return Map.of("emailNotifications", enabled);
+    if (!(body.get("emailNotifications") instanceof Boolean enabled))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email preference must be boolean");
+    Map<String, Object> types = new java.util.LinkedHashMap<>();
+    if (body.containsKey("types")) {
+      if (!(body.get("types") instanceof Map<?, ?> values))
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid notification types");
+      values.forEach((key, value) -> types.put(String.valueOf(key), value));
+    }
+    notifications.savePreferences(user, enabled, types);
+    return notifications.preferences(user);
   }
 
   @PostMapping("/reports/{id}/claims")

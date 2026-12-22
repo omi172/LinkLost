@@ -164,6 +164,13 @@ public class CommunityController {
     long user = member(session);
     if (((Number) report(id).get("ownerId")).longValue() != user) throw error(HttpStatus.FORBIDDEN, "Only the reporter can resolve this item");
     db.update("UPDATE reports SET resolved = TRUE WHERE id = ?", id);
+    for (Long recipient : db.queryForList("""
+        SELECT member_id FROM saved_items WHERE report_id = ?
+        UNION SELECT claimant_id FROM claims WHERE report_id = ?
+        """, Long.class, id, id)) {
+      if (recipient != user) features.notifyMember(recipient, "resolution:" + id + ":" + recipient,
+        "A report you followed was marked resolved", id);
+    }
     return Map.of("ok", true);
   }
 

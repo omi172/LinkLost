@@ -4,20 +4,15 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,15 +21,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @Service
 public class CommunityFeatures {
   private final JdbcTemplate db;
-  private final ObjectProvider<JavaMailSender> mail;
-  private final String mailFrom;
+  private final NotificationService notifications;
   private final Map<Long, CopyOnWriteArrayList<SseEmitter>> listeners = new ConcurrentHashMap<>();
 
-  public CommunityFeatures(JdbcTemplate db, ObjectProvider<JavaMailSender> mail,
-      @Value("${lostlink.mail.from:}") String mailFrom) {
+  public CommunityFeatures(JdbcTemplate db, NotificationService notifications) {
     this.db = db;
-    this.mail = mail;
-    this.mailFrom = mailFrom;
+    this.notifications = notifications;
   }
 
   public static Double coordinate(Object value, double limit) {
@@ -111,11 +103,12 @@ public class CommunityFeatures {
   }
 
   public void notifyMember(long member, String key, String message, long report) {
-    try {
-      db.update("INSERT INTO notifications(member_id,event_key,message,report_id) VALUES(?,?,?,?)",
-        member, key, message, report);
-      publish(member, "notification", report);
-    } catch (DuplicateKeyException ignored) { }
+    notifications.notifyMember(member, key, message, report);
+  }
+
+  @EventListener
+  public void notificationCreated(NotificationService.Created event) {
+    publish(event.member(), "notification", event.report());
   }
 
   @Scheduled(initialDelay = 30000, fixedDelay = 300000)
@@ -144,27 +137,4 @@ public class CommunityFeatures {
     }
   }
 
-  @Scheduled(initialDelay = 60000, fixedDelay = 60000)
-  public void deliverEmail() {
-    JavaMailSender sender = mail.getIfAvailable();
-    if (sender == null || mailFrom.isBlank()) return;
-    var pending = db.queryForList("""
-      SELECT n.id AS "id", n.message AS "message", m.email AS "email"
-      FROM notifications n JOIN members m ON m.id = n.member_id
-      WHERE n.email_sent = FALSE AND m.email_notifications = TRUE ORDER BY n.id LIMIT 25
-      """);
-    for (var row : pending) {
-      try {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(mailFrom);
-        message.setTo(row.get("email").toString());
-        message.setSubject("LostLink notification");
-        message.setText(row.get("message").toString());
-        sender.send(message);
-        db.update("UPDATE notifications SET email_sent = TRUE WHERE id = ?", row.get("id"));
-      } catch (RuntimeException ignored) {
-        // Leave the notification pending for the next delivery attempt.
-      }
-    }
-  }
 }

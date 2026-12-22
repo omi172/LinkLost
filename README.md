@@ -46,6 +46,9 @@ https://render.com/docs/free for current limits.
 
 ## Email delivery
 
+See the [notification service guide](docs/notifications.md) for event types,
+delivery states, API endpoints, preferences and retry behavior.
+
 Email is optional and off for each member until they enable it on the
 Dashboard. In the backend hosting environment, configure Spring Mail for your
 SMTP provider and set `LOSTLINK_MAIL_FROM` to the sender address. Common

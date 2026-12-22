@@ -14,6 +14,7 @@ const categories = ['Accessories', 'Electronics', 'Bags', 'Documents', 'Clothing
 const state = { user: null, view: 'discover', kind: 'all', category: 'all', sort: 'newest', search: '', reports: [], saved: [], threads: [] };
 let afterLogin = null;
 let chatTimer;
+let activeChatRefresh = null;
 let toastTimer;
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const dateText = value => {
@@ -54,11 +55,12 @@ function toast(message) {
 }
 function modal(title, body) {
   clearInterval(chatTimer);
+  activeChatRefresh = null;
   $('#modalBody').innerHTML = '<div class="modal-head"><h2>' + escapeHtml(title) + '</h2><button class="close" type="button" aria-label="Close">×</button></div>' + body;
   if (!$('#modal').open) $('#modal').showModal();
 }
-function closeModal() { clearInterval(chatTimer); $('#modal').close(); }
-$('#modal').addEventListener('close', () => clearInterval(chatTimer));
+function closeModal() { clearInterval(chatTimer); activeChatRefresh = null; $('#modal').close(); }
+$('#modal').addEventListener('close', () => { clearInterval(chatTimer); activeChatRefresh = null; });
 $('#modal').addEventListener('click', event => { if (event.target === $('#modal')) closeModal(); });
 function requireUser(action) {
   if (state.user) { action(); return; }
@@ -108,6 +110,7 @@ async function formTask(form, task) {
 }
 function updateAccount() {
   $('#account').textContent = state.user ? state.user.name : 'Sign in';
+  if (typeof syncEvents === 'function') syncEvents();
 }
 $('#account').onclick = () => {
   if (!state.user) { afterLogin = null; auth(false); return; }
@@ -120,8 +123,8 @@ $('#account').onclick = () => {
   };
 };
 function navigate(view) {
-  if (!['discover', 'items', 'reports', 'messages'].includes(view)) view = 'discover';
-  if (view !== 'discover' && !state.user) { requireUser(() => navigate(view)); return; }
+  if (!['discover', 'items', 'reports', 'messages', 'claims', 'notifications', 'dashboard', 'map'].includes(view)) view = 'discover';
+  if (!['discover', 'dashboard', 'map'].includes(view) && !state.user) { requireUser(() => navigate(view)); return; }
   state.view = view; state.kind = 'all'; state.category = 'all'; state.search = ''; state.sort = 'newest';
   history.replaceState(null, '', '#' + view);
   document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === view));
@@ -134,10 +137,12 @@ async function load() {
     $('#content').innerHTML = '<div class="empty" role="status">Loading reports… The free server may take a minute to start.</div>';
   }
   try {
-    const [reports, saved, threads] = await Promise.all([
-      api('/reports'), api('/saved'), state.user ? api('/conversations') : Promise.resolve([])
+    const [reports, saved, threads, mine] = await Promise.all([
+      api('/reports'), api('/saved'), state.user ? api('/conversations') : Promise.resolve([]),
+      state.user ? api('/reports?scope=mine') : Promise.resolve([])
     ]);
-    state.reports = reports; state.saved = saved; state.threads = threads;
+    state.reports = [...reports, ...mine.filter(r => !reports.some(p => p.id === r.id))];
+    state.saved = saved; state.threads = threads;
     render();
   } catch (error) {
     $('#content').innerHTML = '<div class="empty" role="status">Reports are temporarily unavailable. The server may still be starting. <button class="secondary" id="retry">Retry</button></div>';
@@ -146,6 +151,9 @@ async function load() {
 }
 function render() {
   const content = $('#content');
+  if (['claims', 'notifications', 'dashboard', 'map'].includes(state.view)) {
+    renderFeatureView(state.view); return;
+  }
   if (state.view === 'messages') {
     content.innerHTML = '<div class="section-head"><div><h2>Messages</h2><p class="sub">Conversations about community reports.</p></div></div>' +
       (state.threads.length ? state.threads.map((t, i) => '<div class="thread"><div><strong>' + escapeHtml(t.peer) + '</strong><div class="sub">' + escapeHtml(t.title) + '</div></div><button class="link-button" data-thread="' + i + '">Open ' + icon('arrow') + '</button></div>').join('') : '<div class="empty">No conversations yet. Open a report to message its reporter.</div>');
@@ -164,6 +172,8 @@ function render() {
         <select id="category" aria-label="Category"><option value="all">All categories</option>${categories.map(c => '<option ' + (state.category === c ? 'selected' : '') + '>' + c + '</option>').join('')}</select>
         <select id="sort" aria-label="Sort reports">${[['newest', 'Newest first'], ['oldest', 'Oldest first'], ['date', 'Item date']].map(([v, l]) => '<option value="' + v + '" ' + (state.sort === v ? 'selected' : '') + '>' + l + '</option>').join('')}</select>
       </div>
+    </div><div class="feature-actions">
+      ${state.view === 'discover' ? '<button class="secondary" data-view="map">Map & nearby</button>' : ''}
     </div><div id="grid" class="grid"></div>`;
   $('#search').oninput = event => { state.search = event.target.value; renderCards(); };
   $('#category').onchange = event => { state.category = event.target.value; renderCards(); };
@@ -172,6 +182,7 @@ function render() {
 }
 function renderCards() {
   let rows = state.reports.filter(r => {
+    if (r.archived && state.view !== 'reports') return false;
     if (state.view === 'items' && !state.saved.includes(r.id)) return false;
     if (state.view === 'reports' && r.ownerId !== state.user.id) return false;
     const status = r.resolved ? 'RESOLVED' : r.kind;
@@ -190,7 +201,7 @@ function imageMarkup(r, className = '') {
   return '<div class="placeholder">' + icon('pin') + '</div>';
 }
 function card(r) {
-  const status = r.resolved ? 'Resolved' : r.kind === 'LOST' ? 'Lost' : 'Found';
+  const status = r.archived ? 'Archived' : r.resolved ? 'Resolved' : r.kind === 'LOST' ? 'Lost' : 'Found';
   const saved = state.saved.includes(r.id);
   return `<article class="card">
     <div class="card-media">${imageMarkup(r)}<span class="badge ${status.toLowerCase()}">${status}</span>
@@ -217,7 +228,13 @@ function detail(id) {
     <p>${escapeHtml(r.description)}</p><p class="sub">Reported by ${escapeHtml(r.reporter)}</p>
     <div class="detail-actions">
     ${state.user?.id === r.ownerId ? (r.resolved ? '' : '<button class="primary" id="resolve">Mark resolved</button>') : '<button class="primary" id="contact">' + icon('chat') + ' Message reporter</button>'}
-    <button class="secondary" id="detailSave">${state.saved.includes(id) ? 'Remove saved item' : 'Save item'}</button></div>`);
+    <button class="secondary" id="detailSave">${state.saved.includes(id) ? 'Remove saved item' : 'Save item'}</button>
+    <button class="secondary" id="findMatches">Find matches</button>
+    ${state.user?.id !== r.ownerId ? '<button class="secondary" id="claimItem">Submit claim</button>' : ''}
+    <button class="secondary" id="flagItem">Flag report</button></div>`);
+  $('#findMatches').onclick = () => showMatches(r);
+  if ($('#claimItem')) $('#claimItem').onclick = () => requireUser(() => claimForm(r));
+  $('#flagItem').onclick = () => requireUser(() => flagForm(r));
   $('#detailSave').onclick = () => { closeModal(); toggleSave(id); };
   if ($('#contact')) $('#contact').onclick = () => { closeModal(); requireUser(() => chat(id, r.ownerId, r.reporter)); };
   if ($('#resolve')) $('#resolve').onclick = async () => {
@@ -240,7 +257,8 @@ function chat(reportId, peerId, peerName) {
     } catch (error) { toast(error.message); clearInterval(chatTimer); }
   };
   refresh();
-  chatTimer = setInterval(refresh, 5000);
+  activeChatRefresh = report => { if (Number(report) === reportId) refresh(); };
+  chatTimer = setInterval(refresh, 15000);
   $('#chatForm').onsubmit = async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -258,10 +276,28 @@ function reportForm() {
     <label>Category<select name="category" class="form-select">${categories.map(c => '<option>' + c + '</option>').join('')}</select></label></div>
     <label>Item name<input name="title" required maxlength="120" placeholder="e.g. Blue backpack"></label>
     <label>Location<input name="location" required maxlength="150" placeholder="Where was it lost or found?"></label>
+    <details><summary>Pin an approximate location on the map</summary><div id="pickMap" class="map-panel"></div>
+      <p class="sub" id="pinText">Click the map to place a pin. This location will be public.</p>
+      <div class="form-row"><label>Latitude<input name="latitude" type="number" min="-90" max="90" step="any"></label>
+      <label>Longitude<input name="longitude" type="number" min="-180" max="180" step="any"></label></div></details>
     <label>Date<input name="date" type="date" required max="${localDate}" value="${localDate}"></label>
     <label>Description<textarea name="description" required maxlength="2000" placeholder="Describe the item and any helpful details"></textarea></label>
     <label>Photo (optional, up to 5 MB)<input id="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <div id="photoPreview"></div>
     <p class="error" hidden></p><button class="primary">Publish report</button></form>`);
+  setupReportMap();
+  $('#photo').onchange = () => {
+    const file = $('#photo').files[0];
+    const preview = $('#photoPreview');
+    preview.replaceChildren();
+    if (file && file.size <= 5 * 1024 * 1024) {
+      const image = document.createElement('img');
+      image.className = 'detail-image'; image.alt = 'Selected photo preview';
+      const url = URL.createObjectURL(file);
+      image.onload = image.onerror = () => URL.revokeObjectURL(url);
+      image.src = url; preview.append(image);
+    }
+  };
   $('#reportForm').onsubmit = async event => {
     event.preventDefault();
     await formTask(event.currentTarget, async data => {

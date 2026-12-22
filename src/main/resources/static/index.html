@@ -7,7 +7,12 @@
   <title>LostLink — Community Lost &amp; Found</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/footer.css">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/features.css">
+  <script src="/vendor/leaflet/leaflet.js" defer></script>
+  <script src="/matching.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/features.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -18,8 +23,11 @@
         <button data-view="items">My Items</button>
         <button data-view="reports">My Reports</button>
         <button data-view="messages">Messages</button>
+        <button data-view="claims">Claims</button>
+        <button data-view="notifications">Alerts <span id="alertCount" hidden></span></button>
+        <button data-view="dashboard">Dashboard</button>
       </nav>
-      <div class="header-actions"><button class="sign-in" id="account">Sign in</button><button class="primary" id="reportButton"><span id="plusIcon"></span> Report item</button></div>
+      <div class="header-actions"><button class="secondary theme-toggle" id="themeToggle" aria-label="Toggle dark mode">◐</button><button class="sign-in" id="account">Sign in</button><button class="primary" id="reportButton"><span id="plusIcon"></span> Report item</button></div>
     </div>
   </header>
   <main class="page">

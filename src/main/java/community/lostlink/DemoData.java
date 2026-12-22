@@ -39,13 +39,17 @@ public class DemoData implements CommandLineRunner {
       "A brown wallet found near the ticket machines. Please describe the contents.",
       "A dark wristwatch last seen near the museum café."
     };
+    // Illustrative locations for the fictional demo reports.
+    double[][] pins = {{51.5074, -0.1278}, {51.5090, -0.1400}, {51.5110, -0.1190},
+      {51.5150, -0.1300}, {51.5050, -0.1130}, {51.5190, -0.1260}};
     for (int i = 0; i < items.length; i++) {
       String[] item = items[i];
       long owner = db.queryForObject("SELECT id FROM members WHERE email = ?", Long.class,
         "member" + (1 + i % 4) + "@lostlink.local");
-      db.update("INSERT INTO reports(owner_id,title,kind,category,location_text,item_date,description,image_path,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+      db.update("INSERT INTO reports(owner_id,title,kind,category,location_text,item_date,description,image_path,created_at,latitude,longitude) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         owner, item[0], item[1], item[2], item[3], LocalDate.now().minusDays(1 + i),
-        descriptions[i], "/art/" + item[4] + ".svg", java.sql.Timestamp.valueOf(LocalDate.now().atStartOfDay().minusHours(i * 3L)));
+        descriptions[i], "/art/" + item[4] + ".svg", java.sql.Timestamp.valueOf(LocalDate.now().atStartOfDay().minusHours(i * 3L)),
+        pins[i][0], pins[i][1]);
     }
   }
 }

@@ -16,18 +16,21 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 public class CommunityController {
   private final JdbcTemplate db;
+  private final CommunityFeatures features;
   private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder();
   private static final List<String> CATEGORIES = List.of("Accessories", "Electronics", "Bags", "Documents", "Clothing", "Other");
   private static final String REPORTS = """
     SELECT r.id AS "id", r.owner_id AS "ownerId", m.display_name AS "reporter",
       r.title AS "title", r.kind AS "kind", r.category AS "category",
       r.location_text AS "location", r.item_date AS "date", r.description AS "description",
-      r.image_path AS "image", r.resolved AS "resolved", r.created_at AS "createdAt"
+      r.image_path AS "image", r.resolved AS "resolved", r.created_at AS "createdAt",
+      r.latitude AS "latitude", r.longitude AS "longitude", r.archived AS "archived"
     FROM reports r JOIN members m ON m.id = r.owner_id
     """;
 
-  public CommunityController(JdbcTemplate db) {
+  public CommunityController(JdbcTemplate db, CommunityFeatures features) {
     this.db = db;
+    this.features = features;
   }
 
   private ResponseStatusException error(HttpStatus status, String message) {
@@ -104,6 +107,7 @@ public class CommunityController {
       @RequestParam(defaultValue = "newest") String sort, HttpSession session) {
     String sql = REPORTS + " WHERE 1=1";
     java.util.ArrayList<Object> args = new java.util.ArrayList<>();
+    if (!scope.equals("mine")) sql += " AND r.archived = FALSE";
     if (!kind.equals("all")) {
       if (!List.of("LOST", "FOUND", "RESOLVED").contains(kind)) throw error(HttpStatus.BAD_REQUEST, "Invalid status");
       if (kind.equals("RESOLVED")) sql += " AND r.resolved = TRUE";
@@ -141,8 +145,11 @@ public class CommunityController {
     if (!image.isEmpty() && (image.length() > 7000000 ||
         !image.matches("data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+")))
       throw error(HttpStatus.BAD_REQUEST, "Use a PNG, JPEG or WebP photo under 5 MB");
-    db.update("INSERT INTO reports(owner_id,title,kind,category,location_text,item_date,description,image_path) VALUES(?,?,?,?,?,?,?,?)",
-      owner, title, kind, category, location, date, description, image);
+    Double latitude = CommunityFeatures.coordinate(body.get("latitude"), 90);
+    Double longitude = CommunityFeatures.coordinate(body.get("longitude"), 180);
+    if ((latitude == null) != (longitude == null)) throw error(HttpStatus.BAD_REQUEST, "Choose both map coordinates");
+    db.update("INSERT INTO reports(owner_id,title,kind,category,location_text,item_date,description,image_path,latitude,longitude) VALUES(?,?,?,?,?,?,?,?,?,?)",
+      owner, title, kind, category, location, date, description, image, latitude, longitude);
     return Map.of("ok", true);
   }
 
@@ -209,6 +216,9 @@ public class CommunityController {
     checkPeer(id, peer, user);
     String message = required(body, "message", 2000);
     db.update("INSERT INTO messages(report_id,sender_id,reader_id,body_text) VALUES(?,?,?,?)", id, user, peer, message);
+    features.notifyMember(peer, "message:" + java.util.UUID.randomUUID(), "New message about a report", id);
+    features.publish(peer, "chat", id);
+    features.publish(user, "chat", id);
     return Map.of("ok", true);
   }
 }

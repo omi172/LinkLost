@@ -8,14 +8,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,16 +23,12 @@ public class NotificationService {
   public record Created(long member, long report) {}
   private static final int MAX_ATTEMPTS = 5;
   private final JdbcTemplate db;
-  private final ObjectProvider<JavaMailSender> mail;
+  private final EmailDelivery mail;
   private final ApplicationEventPublisher events;
-  private final String mailFrom;
-
-  public NotificationService(JdbcTemplate db, ObjectProvider<JavaMailSender> mail,
-      ApplicationEventPublisher events, @Value("${lostlink.mail.from:}") String mailFrom) {
+  public NotificationService(JdbcTemplate db, EmailDelivery mail, ApplicationEventPublisher events) {
     this.db = db;
     this.mail = mail;
     this.events = events;
-    this.mailFrom = mailFrom;
   }
 
   private Kind kindFromKey(String key) {
@@ -107,7 +99,7 @@ public class NotificationService {
       types.put(row.get("kind").toString(), (Boolean) row.get("email_enabled"));
     Boolean enabled = db.queryForObject("SELECT email_notifications FROM members WHERE id = ?", Boolean.class, member);
     return Map.of("emailNotifications", enabled, "types", types,
-      "mailConfigured", !mailFrom.isBlank() && mail.getIfAvailable() != null);
+      "mailConfigured", mail.configured());
   }
 
   @Transactional
@@ -149,8 +141,7 @@ public class NotificationService {
 
   @Scheduled(initialDelay = 60000, fixedDelay = 60000)
   public void deliverEmail() {
-    JavaMailSender sender = mail.getIfAvailable();
-    if (sender == null || mailFrom.isBlank()) return;
+    if (!mail.configured()) return;
     Timestamp now = Timestamp.from(Instant.now());
     var pending = db.queryForList("""
       SELECT n.id AS "id", n.email_attempts AS "attempts", n.message AS "message", m.email AS "email"
@@ -171,12 +162,7 @@ public class NotificationService {
         """, lease, id, now);
       if (claimed == 0) continue;
       try {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(mailFrom);
-        message.setTo(row.get("email").toString());
-        message.setSubject("LostLink notification");
-        message.setText(row.get("message").toString());
-        sender.send(message);
+        mail.send(row.get("email").toString(), "LostLink notification", row.get("message").toString());
         db.update("UPDATE notifications SET email_state = 'SENT', email_sent = TRUE, delivered_at = ?, next_attempt_at = NULL WHERE id = ?",
           Timestamp.from(Instant.now()), id);
       } catch (RuntimeException error) {

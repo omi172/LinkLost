@@ -26,7 +26,9 @@ class NotificationServiceTests {
   private NotificationService service(JavaMailSender sender) {
     var beans = new StaticListableBeanFactory();
     beans.addBean("mail", sender);
-    return new NotificationService(db, beans.getBeanProvider(JavaMailSender.class), events, "lostlink@example.com");
+    var delivery = new EmailDelivery(beans.getBeanProvider(JavaMailSender.class),
+      "lostlink@example.com", "", new com.fasterxml.jackson.databind.ObjectMapper());
+    return new NotificationService(db, delivery, events);
   }
 
   @Test

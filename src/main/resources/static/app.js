@@ -230,9 +230,11 @@ function detail(id) {
     ${state.user?.id === r.ownerId ? (r.resolved ? '' : '<button class="primary" id="resolve">Mark resolved</button>') : '<button class="primary" id="contact">' + icon('chat') + ' Message reporter</button>'}
     <button class="secondary" id="detailSave">${state.saved.includes(id) ? 'Remove saved item' : 'Save item'}</button>
     <button class="secondary" id="findMatches">Find matches</button>
+    ${state.user?.id === r.ownerId ? '<button class="secondary" id="qrLabel">Print QR label</button>' : ''}
     ${state.user?.id !== r.ownerId ? '<button class="secondary" id="claimItem">Submit claim</button>' : ''}
     <button class="secondary" id="flagItem">Flag report</button></div>`);
   $('#findMatches').onclick = () => showMatches(r);
+  if ($('#qrLabel')) $('#qrLabel').onclick = () => showQrLabel(r);
   if ($('#claimItem')) $('#claimItem').onclick = () => requireUser(() => claimForm(r));
   $('#flagItem').onclick = () => requireUser(() => flagForm(r));
   $('#detailSave').onclick = () => { closeModal(); toggleSave(id); };
@@ -241,6 +243,34 @@ function detail(id) {
     try { await api('/reports/' + id + '/resolve', {}); closeModal(); await load(); toast('Report marked resolved'); }
     catch (error) { toast(error.message); }
   };
+}
+async function showQrLabel(report) {
+  const url = new URL(location.pathname, location.origin);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('report', report.id);
+  try {
+    const response = await fetch('/api/reports/' + report.id + '/qr', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url.href })
+    });
+    if (!response.ok) throw new Error('Could not generate QR label');
+    const imageUrl = URL.createObjectURL(await response.blob());
+    modal('QR label', '<p class="sub">Scanning this label opens the public report.</p>' +
+      '<div class="qr-preview"><img alt="Report QR code" src="' + imageUrl + '"><strong>' +
+      escapeHtml(report.title) + '</strong></div><div class="detail-actions">' +
+      '<button class="primary" id="printQr">Print label</button>' +
+      '<a class="secondary" download="lostlink-report-' + report.id + '.png" href="' + imageUrl + '">Download PNG</a></div>');
+    $('#printQr').onclick = () => {
+      const label = document.createElement('div');
+      label.id = 'qrPrint';
+      label.innerHTML = '<img alt="QR code" src="' + imageUrl + '"><strong>' + escapeHtml(report.title) + '</strong><span>LostLink</span>';
+      document.body.append(label);
+      window.addEventListener('afterprint', () => label.remove(), { once: true });
+      window.print();
+    };
+    $('#modal').addEventListener('close', () => URL.revokeObjectURL(imageUrl), { once: true });
+  } catch (error) { toast(error.message); }
 }
 function chat(reportId, peerId, peerName) {
   modal('Chat with ' + peerName, `<div class="chat-log" id="chatLog"></div>
@@ -341,5 +371,10 @@ document.addEventListener('click', event => {
   try { const result = await api('/me'); state.user = result.user || null; updateAccount(); }
   catch (error) { toast(error.message); }
   await navigate(location.hash.slice(1) || 'discover');
+  const reportId = Number(new URLSearchParams(location.search).get('report'));
+  if (reportId > 0) {
+    if (state.reports.some(r => r.id === reportId)) detail(reportId);
+    else toast('This report is unavailable.');
+  }
 })();
 

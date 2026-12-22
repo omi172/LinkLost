@@ -105,3 +105,11 @@ textarea { resize: vertical; min-height: 85px; }
 @media (max-width: 760px) { .header-inner { height: auto; min-height: 65px; flex-wrap: wrap; gap: 0; padding: 12px 16px 0; } .brand { font-size: 23px; } .header-actions { gap: 8px; } nav { order: 3; width: 100%; height: 43px; justify-content: space-between; margin-top: 6px; } nav button { font-size: 12px; } .page { padding: 16px 16px 40px; } .hero { min-height: 260px; } .hero-copy { width: 72%; padding: 22px 0 22px 20px; } .hero-art { width: 39%; opacity: .65; right: -7%; } h1 { font-size: 35px; letter-spacing: -1.7px; } .hero p { font-size: 13px; } .hero-actions { gap: 8px; flex-wrap: wrap; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .card-body { padding: 11px; } .card h3 { font-size: 16px; } .card-footer { flex-wrap: wrap; } .content { margin-top: 24px; } .section-head { align-items: start; } h2 { font-size: 28px; } }
 @media (max-width: 410px) { .header-actions .primary { padding: 9px; font-size: 12px; } .hero-art { opacity: .28; width: 55%; } .hero-copy { width: 90%; } .filter-controls { width: 100%; } .search-box { flex: 1; } .count { display: none; } }
 
+#qrPrint { display: none; }
+.qr-preview { display: grid; justify-items: center; gap: 8px; }
+.qr-preview img { width: min(280px, 100%); height: auto; }
+@media print {
+  body > * { display: none !important; }
+  body > #qrPrint { display: grid !important; justify-items: center; gap: 4mm; width: 55mm; color: black; }
+  #qrPrint img { width: 48mm; height: 48mm; }
+}

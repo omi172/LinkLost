@@ -148,7 +148,11 @@ public class FeaturesController {
     var row = rows.get(0);
     if (((Number) row.get("owner")).longValue() != user)
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the reporter can decide");
-    db.update("UPDATE claims SET status = ? WHERE id = ?", decision, id);
+    int changed = db.update("UPDATE claims SET status = ? WHERE id = ? AND status = 'PENDING'", decision, id);
+    if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Claim was already decided");
+    if ("ACCEPTED".equals(decision))
+      db.update("UPDATE members SET reputation_points = reputation_points + 10 WHERE id = ?",
+        ((Number) row.get("claimant")).longValue());
     features.notifyMember(((Number) row.get("claimant")).longValue(), "decision:" + id,
       "Your claim was " + decision.toLowerCase(), ((Number) row.get("reportId")).longValue());
     return Map.of("ok", true);

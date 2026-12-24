@@ -114,7 +114,7 @@ function updateAccount() {
 }
 $('#account').onclick = () => {
   if (!state.user) { afterLogin = null; auth(false); return; }
-  modal('Your account', '<p>Signed in as <strong>' + escapeHtml(state.user.name) + '</strong></p><p class="sub">' + escapeHtml(state.user.email) + '</p><div class="detail-actions"><button class="secondary" id="logout">Sign out</button></div>');
+  modal('Your account', '<p>Signed in as <strong>' + escapeHtml(state.user.name) + '</strong></p><p class="sub">' + escapeHtml(state.user.email) + '</p><article class="feature-row"><h3>Community reputation</h3><p><strong>' + Number(state.user.reputationPoints || 0) + ' points</strong></p><p class="sub">Earn 5 points when a found item you reported is returned. Earn 10 points when your ownership claim is accepted.</p></article><div class="detail-actions"><button class="secondary" id="logout">Sign out</button></div>');
   $('#logout').onclick = async () => {
     try {
       await api('/logout', {});

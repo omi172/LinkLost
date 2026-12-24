@@ -57,7 +57,7 @@ public class CommunityController {
   }
 
   private Map<String, Object> profile(long id) {
-    return db.queryForMap("SELECT id AS \"id\", display_name AS \"name\", email AS \"email\" FROM members WHERE id = ?", id);
+    return db.queryForMap("SELECT id AS \"id\", display_name AS \"name\", email AS \"email\", reputation_points AS \"reputationPoints\" FROM members WHERE id = ?", id);
   }
 
   @GetMapping("/me")
@@ -174,8 +174,11 @@ public class CommunityController {
   @PostMapping("/reports/{id}/resolve")
   public Object resolve(@PathVariable long id, HttpSession session) {
     long user = member(session);
-    if (((Number) report(id).get("ownerId")).longValue() != user) throw error(HttpStatus.FORBIDDEN, "Only the reporter can resolve this item");
-    db.update("UPDATE reports SET resolved = TRUE WHERE id = ?", id);
+    Map<String, Object> item = report(id);
+    if (((Number) item.get("ownerId")).longValue() != user) throw error(HttpStatus.FORBIDDEN, "Only the reporter can resolve this item");
+    int changed = db.update("UPDATE reports SET resolved = TRUE WHERE id = ? AND resolved = FALSE", id);
+    if (changed > 0 && "FOUND".equals(item.get("kind")))
+      db.update("UPDATE members SET reputation_points = reputation_points + 5 WHERE id = ?", user);
     for (Long recipient : db.queryForList("""
         SELECT member_id FROM saved_items WHERE report_id = ?
         UNION SELECT claimant_id FROM claims WHERE report_id = ?

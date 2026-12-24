@@ -323,6 +323,10 @@ async function renderFeatureView(view) {
         '<div class="stats-grid">' + [['Total reports', stats.total], ['Active lost', stats.lost],
           ['Active found', stats.found], ['Resolved', stats.resolved]].map(([label, value]) =>
           '<div class="stat"><strong>' + Number(value) + '</strong><span>' + label + '</span></div>').join('') + '</div>' +
+        (state.user ? '<article class="feature-row reputation-card"><div><h3>Your community reputation</h3>' +
+          '<p class="sub">Points recognise members who help return belongings.</p></div>' +
+          '<div class="reputation-score"><strong>' + Number(state.user.reputationPoints || 0) +
+          '</strong><span>points</span></div><p class="sub">Earn 5 points when you resolve a found item you reported. Earn 10 points when an ownership claim you submitted is accepted.</p></article>' : '') +
         (preferences ? '<article class="feature-row" id="notificationSettings"><h3>Notification preferences</h3><label class="check-label">' +
           '<input type="checkbox" id="emailPreference" ' + (preferences.emailNotifications ? 'checked' : '') +
           '> Enable email notifications</label><p class="sub">' +

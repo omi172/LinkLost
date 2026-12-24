@@ -103,8 +103,11 @@ function renderMapView() {
   $('#content').innerHTML = '<div class="section-head"><div><h2>Map & nearby</h2><p class="sub">Select a point on the map to find nearby reports.</p></div>' +
     '<button class="secondary" data-view="discover">Browse list</button></div>' +
     '<div class="feature-actions"><label>Radius <select id="radius"><option value="5">5 km</option><option value="25" selected>25 km</option><option value="100">100 km</option><option value="0">Any distance</option></select></label>' +
+    '<label>Type <select id="mapKind"><option value="all">Lost and found</option><option value="LOST">Lost</option><option value="FOUND">Found</option></select></label>' +
+    '<label>Category <select id="mapCategory"><option value="all">All categories</option>' +
+    ['Accessories','Electronics','Bags','Documents','Clothing','Other'].map(x => '<option>' + x + '</option>').join('') + '</select></label>' +
     '<button class="secondary" id="locate">Use my location</button><span class="sub" id="mapHint">Map tiles are provided by OpenStreetMap.</span></div>' +
-    '<div id="browseMap" class="map-panel large-map" aria-label="Map of reports"></div><div id="mapResults" class="map-results"></div>';
+    '<div id="browseMap" class="map-panel large-map" aria-label="Map of reports"></div><h3 id="mapResultCount"></h3><div id="mapResults" class="map-results"></div>';
   if (typeof L === 'undefined') { $('#mapResults').textContent = 'Map unavailable.'; return; }
   browseMap = L.map('browseMap').setView([20, 0], 2);
   addTiles(browseMap);
@@ -113,20 +116,26 @@ function renderMapView() {
   let center = null, centerMarker;
   function draw() {
     const radius = Number($('#radius').value);
-    const rows = pins.map(r => ({ report: r, km: center ? LostLinkMatching.distanceKm(center, r) : null }))
+    const kind = $('#mapKind').value;
+    const category = $('#mapCategory').value;
+    const rows = pins.filter(r => (kind === 'all' || r.kind === kind) &&
+      (category === 'all' || r.category === category))
+      .map(r => ({ report: r, km: center ? LostLinkMatching.distanceKm(center, r) : null }))
       .filter(row => !center || !radius || row.km <= radius).sort((a, b) => (a.km ?? 0) - (b.km ?? 0));
     layer.clearLayers();
     rows.forEach(({ report: r }) => {
       const popup = document.createElement('div');
-      const label = document.createElement('strong'); label.textContent = r.title;
+      const label = document.createElement('strong'); label.textContent = (r.resolved ? 'Resolved · ' : r.kind === 'LOST' ? 'Lost · ' : 'Found · ') + r.title;
       const button = document.createElement('button'); button.textContent = 'View report'; button.dataset.detail = r.id;
       popup.append(label, document.createElement('br'), button);
       L.marker([r.latitude, r.longitude]).bindPopup(popup).addTo(layer);
     });
+    $('#mapResultCount').textContent = rows.length + (rows.length === 1 ? ' report on the map' : ' reports on the map');
     $('#mapResults').innerHTML = rows.length ? rows.map(({ report: r, km }) =>
-      '<button class="secondary" data-detail="' + r.id + '">' + escapeHtml(r.title) +
-      (km === null ? '' : ' · ' + km.toFixed(1) + ' km') + '</button>').join('') :
-      '<div class="empty">No pinned reports in this area. Reporters can add an approximate pin when publishing.</div>';
+      '<button class="secondary" data-detail="' + r.id + '">' + escapeHtml(r.kind === 'LOST' ? 'Lost: ' : 'Found: ') +
+      escapeHtml(r.title) + ' · ' + escapeHtml(r.category) +
+      (km === null ? '' : ' · ' + km.toFixed(1) + ' km') + (r.resolved ? ' · Resolved' : '') + '</button>').join('') :
+      '<div class="empty">No reports match this area and filter. Reports need an approximate map pin to appear.</div>';
   }
   function setCenter(lat, lng) {
     center = { latitude: lat, longitude: lng };
@@ -137,6 +146,8 @@ function renderMapView() {
   }
   browseMap.on('click', e => setCenter(e.latlng.lat, e.latlng.lng));
   $('#radius').onchange = draw;
+  $('#mapKind').onchange = draw;
+  $('#mapCategory').onchange = draw;
   $('#locate').onclick = () => {
     if (!navigator.geolocation) { toast('Location is unavailable in this browser'); return; }
     navigator.geolocation.getCurrentPosition(position => {

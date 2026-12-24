@@ -231,17 +231,37 @@ function detail(id) {
     <button class="secondary" id="detailSave">${state.saved.includes(id) ? 'Remove saved item' : 'Save item'}</button>
     <button class="secondary" id="findMatches">Find matches</button>
     ${state.user?.id === r.ownerId ? '<button class="secondary" id="qrLabel">Print QR label</button>' : ''}
-    ${state.user?.id !== r.ownerId ? '<button class="secondary" id="claimItem">Submit claim</button>' : ''}
+    ${state.user?.id !== r.ownerId ? '<button class="secondary" id="claimItem">Submit claim</button><button class="secondary" id="pickupItem">Arrange pickup</button>' : ''}
     <button class="secondary" id="flagItem">Flag report</button></div>`);
   $('#findMatches').onclick = () => showMatches(r);
   if ($('#qrLabel')) $('#qrLabel').onclick = () => showQrLabel(r);
   if ($('#claimItem')) $('#claimItem').onclick = () => requireUser(() => claimForm(r));
+  if ($('#pickupItem')) $('#pickupItem').onclick = () => requireUser(() => pickupForm(r));
   $('#flagItem').onclick = () => requireUser(() => flagForm(r));
   $('#detailSave').onclick = () => { closeModal(); toggleSave(id); };
   if ($('#contact')) $('#contact').onclick = () => { closeModal(); requireUser(() => chat(id, r.ownerId, r.reporter)); };
   if ($('#resolve')) $('#resolve').onclick = async () => {
     try { await api('/reports/' + id + '/resolve', {}); closeModal(); await load(); toast('Report marked resolved'); }
     catch (error) { toast(error.message); }
+  };
+}
+function pickupForm(report) {
+  closeModal();
+  const min = new Date(Date.now() + 10 * 60000);
+  const max = new Date(Date.now() + 30 * 86400000);
+  const local = value => new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  modal('Arrange pickup', '<p class="sub">Suggest a time and place to return this item. The reporter can accept or decline.</p>' +
+    '<form id="pickupForm"><label>Pickup time<input name="pickupAt" type="datetime-local" min="' + local(min) + '" max="' + local(max) + '" required></label>' +
+    '<label>Pickup location<input name="location" maxlength="180" value="' + escapeHtml(report.location) + '" required></label>' +
+    '<label>Note (optional)<textarea name="note" maxlength="500"></textarea></label>' +
+    '<p class="error" hidden></p><button class="primary">Send pickup request</button></form>');
+  $('#pickupForm').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    try {
+      await api('/reports/' + report.id + '/pickups', Object.fromEntries(new FormData(form)));
+      closeModal(); toast('Pickup request sent');
+    } catch (error) { const el = form.querySelector('.error'); el.textContent = error.message; el.hidden = false; }
   };
 }
 async function showQrLabel(report) {

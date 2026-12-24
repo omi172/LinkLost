@@ -318,11 +318,21 @@ async function renderFeatureView(view) {
     } else {
       const stats = await api('/stats');
       const preferences = state.user ? await api('/preferences') : null;
+      const pickups = state.user ? await api('/pickups') : [];
       if (state.view !== view) return;
       content.innerHTML = '<div class="section-head"><div><h2>Community dashboard</h2><p class="sub">Activity across LostLink.</p></div></div>' +
         '<div class="stats-grid">' + [['Total reports', stats.total], ['Active lost', stats.lost],
           ['Active found', stats.found], ['Resolved', stats.resolved]].map(([label, value]) =>
           '<div class="stat"><strong>' + Number(value) + '</strong><span>' + label + '</span></div>').join('') + '</div>' +
+        (state.user ? '<article class="feature-row"><h3>Pickup schedule</h3><p class="sub">Coordinate a time to return an item. Open a report and choose Arrange pickup to suggest a time.</p>' +
+          (pickups.length ? pickups.map(p => '<div class="thread"><div><strong>' + escapeHtml(p.title) + '</strong><div>' +
+            escapeHtml(new Date(p.pickupAt).toLocaleString()) + ' · ' + escapeHtml(p.location) + '</div><div class="sub">' +
+            escapeHtml(p.status) + ' · ' + escapeHtml(p.requesterId === state.user.id ? 'Requested by you' : 'Requested by ' + p.requester) +
+            (p.note ? ' · ' + escapeHtml(p.note) : '') + '</div></div><div class="detail-actions">' +
+            (p.status === 'PENDING' && p.recipientId === state.user.id ? '<button class="secondary" data-pickup="' + p.id + '" data-pickup-status="ACCEPTED">Accept</button><button class="secondary" data-pickup="' + p.id + '" data-pickup-status="DECLINED">Decline</button>' : '') +
+            (p.status === 'ACCEPTED' ? '<button class="secondary" data-pickup="' + p.id + '" data-pickup-status="COMPLETED">Complete</button>' : '') +
+            (p.status === 'PENDING' && p.requesterId === state.user.id ? '<button class="secondary" data-pickup="' + p.id + '" data-pickup-status="CANCELLED">Cancel</button>' : '') +
+            '</div></div>').join('') : '<p class="sub">No pickup requests yet.</p>') + '</article>' : '') +
         (state.user ? '<article class="feature-row reputation-card"><div><h3>Your community reputation</h3>' +
           '<p class="sub">Points recognise members who help return belongings.</p></div>' +
           '<div class="reputation-score"><strong>' + Number(state.user.reputationPoints || 0) +
@@ -360,6 +370,15 @@ async function renderFeatureView(view) {
   }
 }
 document.addEventListener('click', async event => {
+  const pickup = event.target.closest('[data-pickup]');
+  if (pickup) {
+    pickup.disabled = true;
+    try {
+      await api('/pickups/' + pickup.dataset.pickup + '/decision', { status: pickup.dataset.pickupStatus });
+      toast('Pickup updated'); renderFeatureView('dashboard');
+    } catch (error) { toast(error.message); pickup.disabled = false; }
+    return;
+  }
   const opened = event.target.closest('[data-notification-open]');
   if (opened) {
     try { await api('/notifications/' + opened.dataset.notificationOpen + '/read', {}); updateAlertCount(); }

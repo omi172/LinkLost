@@ -3,6 +3,7 @@ package community.lostlink;
 import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDateTime;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -121,6 +122,72 @@ public class FeaturesController {
     }
     features.notifyMember(reporter, "claim:" + id + ":" + user, "A new ownership claim was submitted", id);
     return Map.of("ok", true);
+  }
+
+  @GetMapping("/pickups")
+  public Object pickups(HttpSession session) {
+    long user = member(session);
+    return db.queryForList("""
+      SELECT p.id AS "id", p.report_id AS "reportId", r.title AS "title",
+      p.requester_id AS "requesterId", p.recipient_id AS "recipientId",
+      a.display_name AS "requester", b.display_name AS "recipient",
+      p.pickup_at AS "pickupAt", p.pickup_location AS "location",
+      p.note AS "note", p.status AS "status"
+      FROM pickup_requests p JOIN reports r ON r.id = p.report_id
+      JOIN members a ON a.id = p.requester_id JOIN members b ON b.id = p.recipient_id
+      WHERE p.requester_id = ? OR p.recipient_id = ? ORDER BY p.pickup_at DESC
+      """, user, user);
+  }
+
+  @PostMapping("/reports/{id}/pickups")
+  public Object requestPickup(@PathVariable long id, @RequestBody Map<String, Object> body, HttpSession session) {
+    long user = member(session);
+    var rows = db.queryForList("SELECT owner_id, resolved, title FROM reports WHERE id = ?", id);
+    if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
+    var report = rows.get(0);
+    long owner = ((Number) report.get("owner_id")).longValue();
+    if (owner == user) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose another member's report");
+    if (Boolean.TRUE.equals(report.get("resolved"))) throw new ResponseStatusException(HttpStatus.CONFLICT, "This report is already resolved");
+    LocalDateTime at;
+    try { at = LocalDateTime.parse(text(body, "pickupAt", 30)); }
+    catch (RuntimeException error) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid pickup time"); }
+    if (at.isBefore(LocalDateTime.now().plusMinutes(5)) || at.isAfter(LocalDateTime.now().plusDays(30)))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pickup time must be within the next 30 days");
+    String location = text(body, "location", 180);
+    String note = String.valueOf(body.getOrDefault("note", "")).trim();
+    if (note.length() > 500) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Note is too long");
+    Long duplicate = db.query("SELECT id FROM pickup_requests WHERE report_id = ? AND requester_id = ? AND status IN ('PENDING','ACCEPTED')",
+      rs -> rs.next() ? rs.getLong(1) : null, id, user);
+    if (duplicate != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have an active pickup request");
+    db.update("INSERT INTO pickup_requests(report_id,requester_id,recipient_id,pickup_at,pickup_location,note) VALUES(?,?,?,?,?,?)",
+      id, user, owner, java.sql.Timestamp.valueOf(at), location, note);
+    long pickup = db.queryForObject("SELECT MAX(id) FROM pickup_requests WHERE report_id = ? AND requester_id = ?", Long.class, id, user);
+    notifications.notifyMember(owner, "pickup:" + pickup, "Pickup time proposed for " + report.get("title"), id);
+    return Map.of("ok", true, "id", pickup);
+  }
+
+  @PostMapping("/pickups/{id}/decision")
+  public Object pickupDecision(@PathVariable long id, @RequestBody Map<String, Object> body, HttpSession session) {
+    long user = member(session);
+    String status = text(body, "status", 20).toUpperCase(java.util.Locale.ROOT);
+    if (!List.of("ACCEPTED", "DECLINED", "COMPLETED", "CANCELLED").contains(status))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pickup status");
+    var rows = db.queryForList("SELECT requester_id, recipient_id, status, report_id FROM pickup_requests WHERE id = ?", id);
+    if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pickup request not found");
+    var row = rows.get(0);
+    long requester = ((Number) row.get("requester_id")).longValue();
+    long recipient = ((Number) row.get("recipient_id")).longValue();
+    long report = ((Number) row.get("report_id")).longValue();
+    String current = row.get("status").toString();
+    boolean allowed = (List.of("ACCEPTED", "DECLINED").contains(status) && user == recipient && current.equals("PENDING"))
+      || (status.equals("COMPLETED") && (user == requester || user == recipient) && current.equals("ACCEPTED"))
+      || (status.equals("CANCELLED") && user == requester && List.of("PENDING", "ACCEPTED").contains(current));
+    if (!allowed) throw new ResponseStatusException(HttpStatus.CONFLICT, "This pickup action is not available");
+    db.update("UPDATE pickup_requests SET status = ? WHERE id = ?", status, id);
+    long notify = user == requester ? recipient : requester;
+    notifications.notifyMember(notify, "pickup-status:" + id + ":" + status,
+      "Pickup request status changed to " + status.toLowerCase(java.util.Locale.ROOT), report);
+    return Map.of("ok", true, "status", status);
   }
 
   @GetMapping("/claims")

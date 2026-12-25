@@ -103,6 +103,14 @@ public class NotificationService {
       "mailConfigured", mail.configured());
   }
 
+  public void sendTestEmail(long member) {
+    if (!mail.configured())
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Email delivery is not configured on the server");
+    String email = db.queryForObject("SELECT email FROM members WHERE id = ?", String.class, member);
+    mail.send(email, "LostLink email delivery test",
+      "This test confirms that LostLink can deliver email notifications to your account.");
+  }
+
   @Transactional
   public void savePreferences(long member, boolean enabled, Map<String, Object> types) {
     for (var entry : types.entrySet()) {

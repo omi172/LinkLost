@@ -36,6 +36,8 @@ for a free Render web service. Render blocks outbound SMTP ports 25, 465 and
    is configured. Enable email notifications for the member account.
 5. Trigger a new notification from another account and check the recipient's
    inbox and Alerts delivery state. Check Resend's delivery logs if needed.
+   The Dashboard also offers **Send test email to my account** once the
+   backend reports a configured sender.
 
 Keep the API key in the hosting environment. Do not put it in source files,
 frontend code or chat. A verified sending domain is needed for general
@@ -76,6 +78,7 @@ All notification endpoints use the existing signed-in member session.
 | POST | `/api/notifications/{id}/retry-email` | Requeue a failed email |
 | GET | `/api/preferences` | Read email settings and availability |
 | POST | `/api/preferences` | Save email settings |
+| POST | `/api/preferences/test-email` | Send a setup check to the signed-in member |
 | GET | `/api/events` | Server-sent events stream |
 
 The list accepts `unread=true`, `kind=MATCH`, `before=<id>` and

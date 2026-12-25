@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import java.util.Map;
 import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,6 +20,39 @@ public class FeaturesController {
   private final JdbcTemplate db;
   private final CommunityFeatures features;
   private final NotificationService notifications;
+
+  @org.springframework.scheduling.annotation.Scheduled(initialDelay = 45000, fixedDelay = 60000)
+  public void sendPickupReminders() {
+    remind("DAY_BEFORE", Timestamp.from(Instant.now().plus(23, ChronoUnit.HOURS)),
+      Timestamp.from(Instant.now().plus(24, ChronoUnit.HOURS)));
+    remind("HOUR_BEFORE", Timestamp.from(Instant.now().plus(55, ChronoUnit.MINUTES)),
+      Timestamp.from(Instant.now().plus(65, ChronoUnit.MINUTES)));
+  }
+
+  private void remind(String type, Timestamp start, Timestamp end) {
+    var rows = db.queryForList("""
+      SELECT p.id, p.report_id AS "reportId", p.requester_id AS "requester",
+      p.recipient_id AS "recipient", p.pickup_at AS "pickupAt", p.pickup_location AS "location",
+      r.title AS "title"
+      FROM pickup_requests p JOIN reports r ON r.id = p.report_id
+      WHERE p.status = 'ACCEPTED' AND p.pickup_at > ? AND p.pickup_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM pickup_reminders x WHERE x.pickup_id = p.id AND x.reminder_type = ?)
+      """, start, end, type);
+    for (var row : rows) {
+      long id = ((Number) row.get("id")).longValue();
+      int claimed = db.update("""
+        INSERT INTO pickup_reminders(pickup_id,reminder_type) VALUES(?,?)
+        """, id, type);
+      if (claimed == 0) continue;
+      long reportId = ((Number) row.get("reportId")).longValue();
+      String when = ((Timestamp) row.get("pickupAt")).toLocalDateTime().toString().replace('T', ' ');
+      String message = "Pickup reminder for " + row.get("title") + " at " + when + " · " + row.get("location");
+      notifications.notifyMember(((Number) row.get("requester")).longValue(),
+        "pickup-reminder:" + id + ":" + type + ":requester", message, reportId);
+      notifications.notifyMember(((Number) row.get("recipient")).longValue(),
+        "pickup-reminder:" + id + ":" + type + ":recipient", message, reportId);
+    }
+  }
 
   public FeaturesController(JdbcTemplate db, CommunityFeatures features, NotificationService notifications) {
     this.db = db;

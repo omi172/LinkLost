@@ -99,4 +99,10 @@ CREATE TABLE IF NOT EXISTS pickup_requests (
  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS pickup_reminders (
+ pickup_id BIGINT NOT NULL REFERENCES pickup_requests(id),
+ reminder_type VARCHAR(20) NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(pickup_id, reminder_type)
+);
 

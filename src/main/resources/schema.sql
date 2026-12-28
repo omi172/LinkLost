@@ -105,4 +105,13 @@ CREATE TABLE IF NOT EXISTS pickup_reminders (
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  PRIMARY KEY(pickup_id, reminder_type)
 );
+CREATE TABLE IF NOT EXISTS pickup_live_locations (
+ pickup_id BIGINT NOT NULL REFERENCES pickup_requests(id),
+ member_id BIGINT NOT NULL REFERENCES members(id),
+ latitude DOUBLE PRECISION NOT NULL,
+ longitude DOUBLE PRECISION NOT NULL,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ expires_at TIMESTAMP NOT NULL,
+ PRIMARY KEY(pickup_id, member_id)
+);
 

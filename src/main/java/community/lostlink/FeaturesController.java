@@ -226,6 +226,59 @@ public class FeaturesController {
     return Map.of("ok", true, "status", status);
   }
 
+  private Map<String, Object> pickupForMember(long pickup, long member) {
+    var rows = db.queryForList("""
+      SELECT id, requester_id, recipient_id, status FROM pickup_requests
+      WHERE id = ? AND (requester_id = ? OR recipient_id = ?)
+      """, pickup, member, member);
+    if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pickup not found");
+    return rows.get(0);
+  }
+
+  @PostMapping("/pickups/{id}/location")
+  public Object updatePickupLocation(@PathVariable long id, @RequestBody Map<String, Object> body, HttpSession session) {
+    long member = member(session);
+    var pickup = pickupForMember(id, member);
+    if (!"ACCEPTED".equals(pickup.get("status")))
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Location sharing is available for accepted pickups");
+    Double latitude = CommunityFeatures.coordinate(body.get("latitude"), 90);
+    Double longitude = CommunityFeatures.coordinate(body.get("longitude"), 180);
+    if (latitude == null || longitude == null)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location coordinates are required");
+    var expiry = Timestamp.from(Instant.now().plus(30, ChronoUnit.MINUTES));
+    int changed = db.update("""
+      UPDATE pickup_live_locations SET latitude = ?, longitude = ?, updated_at = ?, expires_at = ?
+      WHERE pickup_id = ? AND member_id = ?
+      """, latitude, longitude, Timestamp.from(Instant.now()), expiry, id, member);
+    if (changed == 0) db.update("""
+      INSERT INTO pickup_live_locations(pickup_id,member_id,latitude,longitude,updated_at,expires_at)
+      VALUES(?,?,?,?,?,?)
+      """, id, member, latitude, longitude, Timestamp.from(Instant.now()), expiry);
+    return Map.of("ok", true, "expiresAt", expiry.toInstant().toString());
+  }
+
+  @PostMapping("/pickups/{id}/location/stop")
+  public Object stopPickupLocation(@PathVariable long id, HttpSession session) {
+    long member = member(session);
+    pickupForMember(id, member);
+    db.update("DELETE FROM pickup_live_locations WHERE pickup_id = ? AND member_id = ?", id, member);
+    return Map.of("ok", true);
+  }
+
+  @GetMapping("/pickups/{id}/location")
+  public Object pickupLocation(@PathVariable long id, HttpSession session) {
+    long member = member(session);
+    var pickup = pickupForMember(id, member);
+    if (!"ACCEPTED".equals(pickup.get("status"))) return Map.of("sharing", false);
+    long other = ((Number) pickup.get("requester_id")).longValue() == member
+      ? ((Number) pickup.get("recipient_id")).longValue() : ((Number) pickup.get("requester_id")).longValue();
+    var rows = db.queryForList("""
+      SELECT latitude AS "latitude", longitude AS "longitude", updated_at AS "updatedAt", expires_at AS "expiresAt"
+      FROM pickup_live_locations WHERE pickup_id = ? AND member_id = ? AND expires_at > ?
+      """, id, other, Timestamp.from(Instant.now()));
+    return rows.isEmpty() ? Map.of("sharing", false) : Map.of("sharing", true, "location", rows.get(0));
+  }
+
   @GetMapping("/claims")
   public Object claims(HttpSession session) {
     long user = member(session);

@@ -1,6 +1,7 @@
 let eventStream;
 let eventMember;
 let browseMap;
+const pickupLocationTimers = new Map();
 let imageExtractor;
 let notificationKind = '';
 let notificationUnread = false;
@@ -343,6 +344,7 @@ async function renderFeatureView(view) {
             (p.status === 'PENDING' && p.recipientId === state.user.id ? '<button class="secondary" data-pickup="' + p.id + '" data-pickup-status="ACCEPTED">Accept</button><button class="secondary" data-pickup="' + p.id + '" data-pickup-status="DECLINED">Decline</button>' : '') +
             (p.status === 'ACCEPTED' ? '<button class="secondary" data-pickup="' + p.id + '" data-pickup-status="COMPLETED">Complete</button>' : '') +
             (p.status === 'PENDING' && p.requesterId === state.user.id ? '<button class="secondary" data-pickup="' + p.id + '" data-pickup-status="CANCELLED">Cancel</button>' : '') +
+            (p.status === 'ACCEPTED' ? '<button class="secondary" data-share-location="' + p.id + '">Share my location</button><button class="secondary" data-stop-location="' + p.id + '">Stop sharing</button><button class="secondary" data-view-location="' + p.id + '">View shared location</button><span class="sub" id="pickup-location-' + p.id + '">Location sharing is off.</span>' : '') +
             '</div></div>').join('') : '<p class="sub">No pickup requests yet.</p>') + '</article>' : '') +
         (state.user ? '<article class="feature-row reputation-card"><div><h3>Your community reputation</h3>' +
           '<p class="sub">Points recognise members who help return belongings.</p></div>' +
@@ -381,6 +383,61 @@ async function renderFeatureView(view) {
   }
 }
 document.addEventListener('click', async event => {
+  const share = event.target.closest('[data-share-location]');
+  if (share) {
+    const id = share.dataset.shareLocation;
+    if (!navigator.geolocation) { toast('Location is unavailable in this browser'); return; }
+    navigator.geolocation.getCurrentPosition(async position => {
+      try {
+        await api('/pickups/' + id + '/location', {
+          latitude: position.coords.latitude, longitude: position.coords.longitude
+        });
+        toast('Live location sharing started for up to 30 minutes');
+        const status = document.querySelector('#pickup-location-' + id);
+        if (status) status.textContent = 'Sharing location. It expires after 30 minutes or when you stop.';
+        if (pickupLocationTimers.has(id)) clearInterval(pickupLocationTimers.get(id));
+        const timer = setInterval(() => navigator.geolocation.getCurrentPosition(p =>
+          api('/pickups/' + id + '/location', { latitude: p.coords.latitude, longitude: p.coords.longitude })
+            .catch(() => clearInterval(timer)), () => clearInterval(timer),
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 15000 }), 20000);
+        pickupLocationTimers.set(id, timer);
+      } catch (error) { toast(error.message); }
+    }, () => toast('Location permission was unavailable'), { enableHighAccuracy: false, timeout: 10000, maximumAge: 15000 });
+    return;
+  }
+  const stopLocation = event.target.closest('[data-stop-location]');
+  if (stopLocation) {
+    const id = stopLocation.dataset.stopLocation;
+    if (pickupLocationTimers.has(id)) clearInterval(pickupLocationTimers.get(id));
+    pickupLocationTimers.delete(id);
+    try {
+      await api('/pickups/' + id + '/location/stop', {});
+      const status = document.querySelector('#pickup-location-' + id);
+      if (status) status.textContent = 'Location sharing is off.';
+      toast('Location sharing stopped');
+    } catch (error) { toast(error.message); }
+    return;
+  }
+  const viewLocation = event.target.closest('[data-view-location]');
+  if (viewLocation) {
+    const id = viewLocation.dataset.viewLocation;
+    const status = document.querySelector('#pickup-location-' + id);
+    try {
+      const result = await api('/pickups/' + id + '/location');
+      if (!result.sharing) {
+        if (status) status.textContent = 'The other participant is not sharing a current location.';
+      } else {
+        const loc = result.location;
+        if (status) {
+          const map = document.createElement('a');
+          map.href = 'https://www.openstreetmap.org/?mlat=' + encodeURIComponent(loc.latitude) + '&mlon=' + encodeURIComponent(loc.longitude) + '#map=16/' + encodeURIComponent(loc.latitude) + '/' + encodeURIComponent(loc.longitude);
+          map.target = '_blank'; map.rel = 'noopener noreferrer'; map.textContent = 'Open shared location';
+          status.replaceChildren(map, document.createTextNode(' · updated ' + new Date(loc.updatedAt).toLocaleTimeString()));
+        }
+      }
+    } catch (error) { toast(error.message); }
+    return;
+  }
   const pickup = event.target.closest('[data-pickup]');
   if (pickup) {
     pickup.disabled = true;

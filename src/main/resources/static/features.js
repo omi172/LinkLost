@@ -352,20 +352,12 @@ async function renderFeatureView(view) {
           '<input type="checkbox" id="emailPreference" ' + (preferences.emailNotifications ? 'checked' : '') +
           '> Enable email notifications</label><p class="sub">' +
           (preferences.mailConfigured ? 'Email delivery is configured.' : 'Email delivery is not configured on this server.') +
-          (preferences.mailConfigured ? ' <button type="button" class="secondary" id="testEmail">Send test email to my account</button>' : '') +
           '</p><div class="notification-types">' + Object.entries(notificationLabels).map(([key, label]) =>
             '<label class="check-label"><input type="checkbox" data-email-type="' + key + '" ' +
             (preferences.types[key] ? 'checked' : '') + '> ' + label + '</label>').join('') + '</div></article>' : '');
       if ($('#notificationSettings')) {
         renderNearbySettings();
         const settings = $('#notificationSettings');
-        if ($('#testEmail')) $('#testEmail').onclick = async event => {
-          const button = event.currentTarget;
-          button.disabled = true;
-          try { await api('/preferences/test-email', {}); toast('Test email sent. Check your inbox and spam folder.'); }
-          catch (error) { toast(error.message); }
-          finally { button.disabled = false; }
-        };
         let saved = preferences;
         settings.onchange = async () => {
           const types = {};

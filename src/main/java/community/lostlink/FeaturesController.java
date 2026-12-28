@@ -1,10 +1,10 @@
 package community.lostlink;
 
 import jakarta.servlet.http.HttpSession;
-import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import java.time.LocalDateTime;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.dao.DuplicateKeyException;
@@ -143,12 +143,6 @@ public class FeaturesController {
     }
     notifications.savePreferences(user, enabled, types);
     return notifications.preferences(user);
-  }
-
-  @PostMapping("/preferences/test-email")
-  public Object testEmail(HttpSession session) {
-    notifications.sendTestEmail(member(session));
-    return Map.of("ok", true);
   }
 
   @PostMapping("/reports/{id}/claims")

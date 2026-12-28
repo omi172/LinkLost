@@ -8,4 +8,5 @@ the request from the Dashboard's Pickup schedule.
 The requester can cancel a pending request. Either participant can mark an
 accepted pickup completed. Members can have one pending or accepted request
 per report. Pickup records are stored in the additive `pickup_requests`
-table.
+table. Completing a pickup grants the report owner the **Community verified**
+badge, which appears beside their name on reports and in their account.

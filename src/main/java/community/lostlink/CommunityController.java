@@ -23,6 +23,7 @@ public class CommunityController {
   private static final List<String> CATEGORIES = List.of("Accessories", "Electronics", "Bags", "Documents", "Clothing", "Other");
   private static final String REPORTS = """
     SELECT r.id AS "id", r.owner_id AS "ownerId", m.display_name AS "reporter",
+      EXISTS(SELECT 1 FROM pickup_requests p WHERE p.recipient_id = m.id AND p.status = 'COMPLETED') AS "verifiedUser",
       r.title AS "title", r.kind AS "kind", r.category AS "category",
       r.location_text AS "location", r.item_date AS "date", r.description AS "description",
       r.image_path AS "image", r.resolved AS "resolved", r.created_at AS "createdAt",
@@ -57,7 +58,12 @@ public class CommunityController {
   }
 
   private Map<String, Object> profile(long id) {
-    return db.queryForMap("SELECT id AS \"id\", display_name AS \"name\", email AS \"email\", reputation_points AS \"reputationPoints\" FROM members WHERE id = ?", id);
+    return db.queryForMap("""
+      SELECT m.id AS "id", m.display_name AS "name", m.email AS "email",
+      m.reputation_points AS "reputationPoints",
+      EXISTS(SELECT 1 FROM pickup_requests p WHERE p.recipient_id = m.id AND p.status = 'COMPLETED') AS "verifiedUser"
+      FROM members m WHERE m.id = ?
+      """, id);
   }
 
   @GetMapping("/me")

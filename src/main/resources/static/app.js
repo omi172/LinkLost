@@ -114,7 +114,7 @@ function updateAccount() {
 }
 $('#account').onclick = () => {
   if (!state.user) { afterLogin = null; auth(false); return; }
-  modal('Your account', '<p>Signed in as <strong>' + escapeHtml(state.user.name) + '</strong></p><p class="sub">' + escapeHtml(state.user.email) + '</p><article class="feature-row"><h3>Community reputation</h3><p><strong>' + Number(state.user.reputationPoints || 0) + ' points</strong></p><p class="sub">Earn 5 points when a found item you reported is returned. Earn 10 points when your ownership claim is accepted.</p></article><div class="detail-actions"><button class="secondary" id="logout">Sign out</button></div>');
+  modal('Your account', '<p>Signed in as <strong>' + escapeHtml(state.user.name) + '</strong> ' + (state.user.verifiedUser ? '<span class="verified-badge">✓ Community verified</span>' : '') + '</p><p class="sub">' + escapeHtml(state.user.email) + '</p><article class="feature-row"><h3>Community reputation</h3><p><strong>' + Number(state.user.reputationPoints || 0) + ' points</strong></p><p class="sub">Earn 5 points when a found item you reported is returned. Earn 10 points when your ownership claim is accepted.</p><p class="sub">Earn the Community verified badge after completing a return through a confirmed pickup.</p></article><div class="detail-actions"><button class="secondary" id="logout">Sign out</button></div>');
   $('#logout').onclick = async () => {
     try {
       await api('/logout', {});
@@ -209,7 +209,7 @@ function card(r) {
     <div class="card-body"><div class="category">${escapeHtml(r.category)}</div><h3>${escapeHtml(r.title)}</h3>
       <div class="meta">${icon('pin')}${escapeHtml(r.location)}</div>
       <div class="meta">${icon('calendar')}${dateText(r.date)}</div>
-      <div class="card-footer"><span class="sub">${escapeHtml(r.reporter)}</span><button class="link-button" data-detail="${r.id}">View report ${icon('arrow')}</button></div>
+      <div class="card-footer"><span class="sub">${escapeHtml(r.reporter)} ${r.verifiedUser ? '<span class="verified-badge" title="Completed a confirmed item return">✓ Community verified</span>' : ''}</span><button class="link-button" data-detail="${r.id}">View report ${icon('arrow')}</button></div>
     </div></article>`;
 }
 async function toggleSave(id) {
@@ -225,7 +225,7 @@ function detail(id) {
     <p class="category">${escapeHtml(r.category)} · ${r.resolved ? 'Resolved' : r.kind}</p>
     <div class="meta">${icon('pin')}${escapeHtml(r.location)}</div>
     <div class="meta">${icon('calendar')}${dateText(r.date)}</div>
-    <p>${escapeHtml(r.description)}</p><p class="sub">Reported by ${escapeHtml(r.reporter)}</p>
+    <p>${escapeHtml(r.description)}</p><p class="sub">Reported by ${escapeHtml(r.reporter)} ${r.verifiedUser ? '<span class="verified-badge">✓ Community verified</span>' : ''}</p>
     <div class="detail-actions">
     ${state.user?.id === r.ownerId ? (r.resolved ? '' : '<button class="primary" id="resolve">Mark resolved</button>') : '<button class="primary" id="contact">' + icon('chat') + ' Message reporter</button>'}
     <button class="secondary" id="detailSave">${state.saved.includes(id) ? 'Remove saved item' : 'Save item'}</button>

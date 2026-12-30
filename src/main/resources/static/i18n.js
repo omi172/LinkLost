@@ -48,15 +48,46 @@
     'Accessories': ['सामान', 'আনুষঙ্গিক'], 'Bags': ['बैग', 'ব্যাগ'],
     'Documents': ['दस्तावेज़', 'নথি'], 'Clothing': ['कपड़े', 'পোশাক']
   };
+  const spanish = {
+    'Discover':'Explorar','My Items':'Mis artículos','My Reports':'Mis reportes','Messages':'Mensajes',
+    'Claims':'Reclamaciones','Alerts':'Alertas','Dashboard':'Panel','Sign in':'Iniciar sesión',
+    'Report item':'Reportar artículo','Report an item':'Reportar un artículo','Browse reports':'Ver reportes',
+    'Community reports':'Reportes de la comunidad','Loading reports… The free server may take a minute to start.':'Cargando reportes… El servidor gratuito puede tardar un minuto en iniciar.',
+    'Community dashboard':'Panel de la comunidad','Activity across LostLink.':'Actividad en LostLink.',
+    'Total reports':'Reportes totales','Active lost':'Artículos perdidos activos','Active found':'Artículos encontrados activos',
+    'Resolved':'Resuelto','Notification preferences':'Preferencias de notificaciones',
+    'Enable email notifications':'Activar notificaciones por correo','Email delivery is configured.':'El envío de correo está configurado.',
+    'Email delivery is not configured on this server.':'El envío de correo no está configurado en este servidor.',
+    'Nearby alerts':'Alertas cercanas','Use my location':'Usar mi ubicación','Turn off':'Desactivar',
+    'Save nearby alerts':'Guardar alertas cercanas','Pickup schedule':'Citas de entrega',
+    'No pickup requests yet.':'Aún no hay solicitudes de entrega.','Arrange pickup':'Programar entrega',
+    'Send pickup request':'Enviar solicitud de entrega','Accept':'Aceptar','Decline':'Rechazar',
+    'Cancel':'Cancelar','Complete':'Completar','Your community reputation':'Tu reputación en la comunidad',
+    'Community reputation':'Reputación comunitaria','Community verified':'Verificado por la comunidad',
+    'Sign out':'Cerrar sesión','Search':'Buscar','All categories':'Todas las categorías',
+    'All statuses':'Todos los estados','Newest first':'Más recientes primero','Oldest first':'Más antiguos primero',
+    'Map & nearby':'Mapa y lugares cercanos',
+    'Select a point on the map to find nearby reports.':'Selecciona un punto del mapa para encontrar reportes cercanos.',
+    'View report':'Ver reporte','Save item':'Guardar artículo','Submit claim':'Enviar reclamación',
+    'Mark resolved':'Marcar como resuelto','Possible matches':'Coincidencias posibles',
+    'No reports found.':'No se encontraron reportes.','Loading…':'Cargando…','Retry':'Reintentar',
+    'Email':'Correo electrónico','Password':'Contraseña','Your name':'Tu nombre','Date':'Fecha',
+    'Location':'Ubicación','Category':'Categoría','Description':'Descripción','Photo':'Foto',
+    'Lost':'Perdido','Found':'Encontrado','Other':'Otro','Electronics':'Electrónica',
+    'Accessories':'Accesorios','Bags':'Bolsas','Documents':'Documentos','Clothing':'Ropa'
+  };
   const reverse = new Map();
   for (const [english, values] of Object.entries(labels))
     values.forEach((value, index) => reverse.set(value, [english, index === 0 ? 'hi' : 'bn']));
+  for (const [english, value] of Object.entries(spanish)) reverse.set(value, [english, 'es']);
   let language = localStorage.getItem('lostlink-language') || 'en';
-  if (!['en', 'hi', 'bn'].includes(language)) language = 'en';
+  if (!['en', 'hi', 'bn', 'es'].includes(language)) language = 'en';
   const source = text => reverse.get(text)?.[0] || text;
+  const translation = original => language === 'hi' ? labels[original]?.[0]
+    : language === 'bn' ? labels[original]?.[1] : language === 'es' ? spanish[original] : original;
   function translateText(node) {
     const original = source(node.nodeValue.trim());
-    const translated = language === 'en' ? original : (labels[original]?.[language === 'hi' ? 0 : 1] || original);
+    const translated = translation(original) || original;
     if (translated !== node.nodeValue.trim()) node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), translated);
   }
   function apply(root = document.body) {
@@ -71,7 +102,7 @@
       for (const attr of ['placeholder', 'aria-label', 'alt']) {
         if (!el.hasAttribute(attr)) continue;
         const original = source(el.getAttribute(attr));
-        el.setAttribute(attr, language === 'en' ? original : (labels[original]?.[language === 'hi' ? 0 : 1] || original));
+        el.setAttribute(attr, translation(original) || original);
       }
     });
     document.documentElement.lang = language;

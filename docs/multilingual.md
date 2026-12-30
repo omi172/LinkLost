@@ -1,6 +1,6 @@
 # Multilingual interface
 
-The language selector in the header supports English, Hindi and Bengali.
+The language selector in the header supports English, Hindi, Bengali and Spanish.
 The selection is saved in the browser and applies to static text and
 dynamically rendered LostLink views. Text that is not in the translation
 dictionary stays in English. Report titles, user messages and other
